@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legoon — Backrooms VR</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#211d12;font:14px system-ui}canvas{display:block}#ui{position:fixed;z-index:2;top:10px;left:10px;padding:12px;color:#fff4cf;background:#17140ddd;border:1px solid #887544;border-radius:10px;max-width:340px}button{padding:10px 14px;border:0;border-radius:8px;background:#d94a35;color:white;font-weight:bold}#msg{margin-top:8px}
+</style></head><body><div id="ui"><b>LEGOON — BACKROOMS</b><p>WASD / arrows to move · mouse drag to look · Shift to run. In VR, push your controller hands against the floor to move.</p><button id="vr">Enter VR</button><div id="msg">Loading…</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const msg=document.querySelector('#msg'),scene=new THREE.Scene();scene.background=new THREE.Color(0x262112);scene.fog=new THREE.Fog(0x262112,.5,34);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,70);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffedbd,0x40351c,1.2));
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.MeshStandardMaterial({color:0x827244,roughness:1}));floor.rotation.x=-Math.PI/2;scene.add(floor);
+const ceil=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.MeshBasicMaterial({color:0xb5aa82,side:THREE.DoubleSide}));ceil.rotation.x=Math.PI/2;ceil.position.y=3.5;scene.add(ceil);
+const wallMat=new THREE.MeshStandardMaterial({color:0xc9b465,roughness:1}),trim=new THREE.MeshStandardMaterial({color:0x51401e});
+const blocks=[];function wall(x,z,w,d){const m=new THREE.Mesh(new THREE.BoxGeometry(w,3.5,d),wallMat);m.position.set(x,1.75,z);scene.add(m);const b=new THREE.Mesh(new THREE.BoxGeometry(w,.15,d),trim);b.position.set(x,.075,z);scene.add(b);blocks.push({x1:x-w/2-.25,x2:x+w/2+.25,z1:z-d/2-.25,z2:z+d/2+.25})}
+wall(0,-20,40,.6);wall(0,20,40,.6);wall(-20,0,.6,40);wall(20,0,.6,40);
+[[-10,-12,.6,15],[-15,-4,10,.6],[-5,-5,.6,12],[5,-13,.6,14],[11,-8,12,.6],[15,1,.6,13],[7,8,14,.6],[0,13,.6,9],[-10,8,12,.6],[-16,14,.6,8],[-8,0,8,.6],[1,-1,10,.6]].forEach(a=>wall(...a));
+for(let x=-15;x<=15;x+=10){const l=new THREE.PointLight(0xffe8a3,28,15);l.position.set(x,3.1,0);scene.add(l);const p=new THREE.Mesh(new THREE.BoxGeometry(2,.06,1),new THREE.MeshBasicMaterial({color:0xfff6d8}));p.position.set(x,3.42,0);scene.add(p)}
+const player=new THREE.Group();scene.add(player);player.position.set(-17,0,16);player.add(camera);camera.position.set(0,1.6,0);
+let yaw=0;const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let md=false,last=0;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){md=true;last=e.clientX}});addEventListener('pointerup',()=>md=false);addEventListener('pointermove',e=>{if(md){yaw-=(e.clientX-last)*.005;last=e.clientX}});
+function blocked(x,z){return blocks.some(b=>x>b.x1&&x<b.x2&&z>b.z1&&z<b.z2)}
+const controllers=[],previous=[];for(let i=0;i<2;i++){const c=renderer.xr.getController(i);player.add(c);controllers.push(c);const hand=new THREE.Mesh(new THREE.SphereGeometry(.12,12,10),new THREE.MeshStandardMaterial({color:i?0x45a6ff:0xff7655}));c.add(hand);previous.push(null)}
+let velocity=new THREE.Vector3(),wasXR=false;
+function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPresenting;
+ if(xr){for(let i=0;i<2;i++){const c=controllers[i];const p=new THREE.Vector3();c.getWorldPosition(p);if(previous[i]){const delta=p.clone().sub(previous[i]);if(p.y<.65&&delta.y>.008){const push=delta.clone().multiplyScalar(-2.8);velocity.add(new THREE.Vector3(push.x,0,push.z))}}previous[i]=p.clone()}velocity.multiplyScalar(.94);const nx=player.position.x+velocity.x*dt,nz=player.position.z+velocity.z*dt;if(!blocked(nx,player.position.z))player.position.x=nx;if(!blocked(player.position.x,nz))player.position.z=nz;
+ }else{let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);const n=Math.hypot(f,s)||1;f/=n;s/=n;const speed=keys.shift?5:3;const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed*dt,dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed*dt;if(!blocked(player.position.x+dx,player.position.z))player.position.x+=dx;if(!blocked(player.position.x,player.position.z+dz))player.position.z+=dz;camera.rotation.set(0,yaw,0)}
+ msg.textContent=xr?'VR connected — push your hands down and backward to move.':'Explore the maze. Find the way out.';renderer.render(scene,camera)}
+const clock=new THREE.Clock();renderer.setAnimationLoop(animate);
+document.querySelector('#vr').addEventListener('click',async()=>{try{if(!window.isSecureContext)throw Error('Open this page over HTTPS.');if(!navigator.xr)throw Error('WebXR is unavailable. Open on the Meta Quest Browser.');if(!await navigator.xr.isSessionSupported('immersive-vr'))throw Error('This browser/device does not support immersive VR.');renderer.xr.setReferenceSpaceType('local-floor');const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});await renderer.xr.setSession(s);msg.textContent='VR connected!'}catch(e){msg.textContent=e.message}});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});msg.textContent='Ready — desktop, phone and Quest browser supported.';
+</script></body></html>
