@@ -3,197 +3,291 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>LEGOON — Backrooms VR</title>
+<title>VR Backrooms — Monster Test</title>
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#211d12;font:14px system-ui;color:#fff4cf}
-canvas{display:block}
-#panel{position:fixed;z-index:3;top:10px;left:10px;max-width:min(340px,calc(100vw - 44px));padding:12px 14px;background:#17140de8;border:1px solid #887544;border-radius:10px;line-height:1.45}
-#panel p{margin:7px 0}button{min-height:44px;padding:9px 15px;border:0;border-radius:8px;background:#d94a35;color:white;font-weight:800;cursor:pointer}
-#status{margin-top:8px;color:#f4dfa0}#hint{font-size:12px;color:#d7c99d}
-#touch{position:fixed;z-index:2;bottom:22px;left:22px;width:124px;height:124px;border:2px solid #e8d9a077;border-radius:50%;background:#17140d66;display:none;touch-action:none}
-#stick{position:absolute;width:48px;height:48px;left:36px;top:36px;border-radius:50%;background:#e8d9aacc;pointer-events:none}
-@media (pointer:coarse){#touch{display:block}}
+html,body{margin:0;height:100%;overflow:hidden;background:#211d12;font:14px system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#hud{position:fixed;left:12px;top:10px;max-width:min(440px,calc(100vw - 24px));padding:10px 12px;color:#fff4cf;background:#17140dbb;border:1px solid #77683a;border-radius:10px;text-shadow:0 1px 2px #000}
+#hud p{margin:6px 0 10px;line-height:1.35}
+button{font:600 14px system-ui;padding:9px 13px;border:1px solid #8c7840;border-radius:8px;background:#332a16;color:#fff4cf}
+#pad{z-index:2;position:fixed;right:12px;bottom:14px;display:flex;gap:8px;align-items:end}
+#stick{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:5px}
+#stick button{padding:0;font-size:19px;touch-action:none;user-select:none}
+#stick .up{grid-column:2;grid-row:1}#stick .left{grid-column:1;grid-row:2}#stick .down{grid-column:2;grid-row:2}#stick .right{grid-column:3;grid-row:2}
+#look{z-index:1;position:fixed;left:0;right:0;bottom:0;height:38%;touch-action:none}
+#hint{opacity:.9;font-size:12px} #enterVR{background:#5a301b;border-color:#d49a54} #vrNote{font-size:12px;color:#ffe6a8;margin-top:5px}
+@media(min-width:800px){#pad{display:none}#look{display:none}}
 </style>
 </head>
 <body>
-<div id="panel"><b>LEGOON — THE BACKROOMS</b>
-<p>Find the green EXIT. Avoid the thing in the halls.</p>
-<p id="hint">PC: WASD / arrows to move · drag to look · Shift to run. Phone: use the pad. Quest: Enter VR. Push off the floor and walls with your long arms to move. Heartbeat gets louder near the monster.</p>
-<button id="vr">ENTER VR</button>
-<div id="status">Loading maze…</div></div>
-<div id="touch"><div id="stick"></div></div>
+<div id="hud">
+ <strong>BACKROOMS — MONSTER TEST</strong>
+ <div id="status">Loading maze…</div>
+ <p>Desktop: WASD / arrows · mouse drag to look · Shift to run. VR: press Enter VR and push your hands against the floor to move. The monster wanders, then slowly follows when it spots you.</p>
+ <button id="restart">Restart</button> <button id="enterVR">Enter VR</button>
+ <div id="hint">Tip: keep moving and use the walls to break line of sight.</div><div id="vrNote">VR: press Enter VR, then push your hands against the floor to move.</div>
+</div>
+<div id="pad">
+ <div id="stick">
+  <button class="up" data-key="w">▲</button><button class="left" data-key="a">◀</button>
+  <button class="down" data-key="s">▼</button><button class="right" data-key="d">▶</button>
+ </div>
+</div>
+<div id="look" aria-label="Drag here to turn"></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-const status=document.querySelector('#status');
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x292414);scene.fog=new THREE.Fog(0x292414,5,42);
-const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,90);
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xffedbd,0x40351c,1.05));
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(44,44),new THREE.MeshStandardMaterial({color:0x75663b,roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.y=-.04;scene.add(floor);
-const ceiling=new THREE.Mesh(new THREE.PlaneGeometry(44,44),new THREE.MeshStandardMaterial({color:0xb5aa82,side:THREE.DoubleSide}));ceiling.rotation.x=Math.PI/2;ceiling.position.y=3.5;scene.add(ceiling);
-const wallMat=new THREE.MeshStandardMaterial({color:0xc9b76f,roughness:1}),trimMat=new THREE.MeshStandardMaterial({color:0x51401e});
-const solids=[];
-function wall(x,z,w,d){const m=new THREE.Mesh(new THREE.BoxGeometry(w,3.5,d),wallMat);m.position.set(x,1.75,z);scene.add(m);const trim=new THREE.Mesh(new THREE.BoxGeometry(w,.13,d),trimMat);trim.position.set(x,.065,z);scene.add(trim);solids.push({x1:x-w/2-.35,x2:x+w/2+.35,z1:z-d/2-.35,z2:z+d/2+.35});}
-wall(0,-21,42,.7);wall(0,21,42,.7);wall(-21,0,.7,42);wall(21,0,.7,42);
-[[-11,-13,.7,14],[-15,-5,10,.7],[-5,-6,.7,12],[5,-14,.7,13],[11,-8,12,.7],[15,1,.7,13],[7,8,14,.7],[0,14,.7,9],[-10,8,12,.7],[-16,14,.7,8],[-8,0,8,.7],[1,-1,10,.7],[-2,5,.7,7],[12,13,7,.7]].forEach(a=>wall(...a));
-const lampMat=new THREE.MeshBasicMaterial({color:0xfff5cf});
-for(let x=-16;x<=16;x+=8)for(let z=-16;z<=16;z+=8){const light=new THREE.PointLight(0xffe6a0,18,13,2);light.position.set(x,3.15,z);scene.add(light);const panel=new THREE.Mesh(new THREE.BoxGeometry(2.2,.07,1),lampMat);panel.position.set(x,3.43,z);scene.add(panel);}
-const rig=new THREE.Group();scene.add(rig);rig.position.set(-18,0,18);rig.add(camera);camera.position.set(0,1.6,0);
-let yaw=0,pitch=0;const keys={};
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault()},{passive:false});
-addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-let dragging=false,lastX=0,lastY=0;
-renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)}});
-renderer.domElement.addEventListener('pointerup',()=>dragging=false);
-renderer.domElement.addEventListener('pointermove',e=>{if(dragging){yaw-=(e.clientX-lastX)*.004;pitch=Math.max(-1.2,Math.min(1.2,pitch-(e.clientY-lastY)*.003));lastX=e.clientX;lastY=e.clientY}});
-function blocked(x,z,r=.35){return solids.some(b=>x+r>b.x1&&x-r<b.x2&&z+r>b.z1&&z-r<b.z2)}
-// Exit beacon
-const exit=new THREE.Group();exit.position.set(18,0,-18);scene.add(exit);
-const frame=new THREE.Mesh(new THREE.BoxGeometry(2.3,2.8,.25),new THREE.MeshStandardMaterial({color:0x154b32,emissive:0x092c19}));frame.position.y=1.4;exit.add(frame);
-const sign=new THREE.Mesh(new THREE.BoxGeometry(1.8,.65,.08),new THREE.MeshBasicMaterial({color:0x36ff91}));sign.position.set(0,2.1,.18);exit.add(sign);
-const exitLight=new THREE.PointLight(0x36ff91,35,12);exitLight.position.set(0,2,1);exit.add(exitLight);
-// A slow creature that follows the player
-const monster=new THREE.Group();scene.add(monster);monster.position.set(17,0,-16);
-const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,1.05,4,8),new THREE.MeshStandardMaterial({color:0x171512,roughness:1}));body.position.y=1;monster.add(body);
-const eyeMat=new THREE.MeshBasicMaterial({color:0xff2424});
-for(const x of [-.19,.19]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.07,8,8),eyeMat);eye.position.set(x,1.35,-.43);monster.add(eye)}
-// Simple ape avatar: visible torso, back-of-head silhouette, and arms rooted at the shoulders.
-const controllers=[], upperArms=[], forearms=[], handMeshes=[], elbowJoints=[];
-const bodyMat=new THREE.MeshStandardMaterial({color:0x247fae,roughness:.92});
-const armMat=new THREE.MeshStandardMaterial({color:0x278bbd,roughness:.9});
-const handMat=new THREE.MeshStandardMaterial({color:0x42a9d6,roughness:.88});
-const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.48,6,12),bodyMat);
-torso.scale.set(1,.95,.72);torso.position.set(0,-.59,.13);camera.add(torso);
-const neck=new THREE.Mesh(new THREE.CylinderGeometry(.105,.13,.18,12),bodyMat);
-neck.position.set(0,-.27,.13);camera.add(neck);
-// Keep the head behind the view so it never blocks the player's vision.
-const avatarHead=new THREE.Mesh(new THREE.SphereGeometry(.23,16,12),bodyMat);
-avatarHead.scale.set(1,1.05,.82);avatarHead.position.set(0,-.015,.24);camera.add(avatarHead);
-const shoulderLocal=[new THREE.Vector3(-.27,-.34,.08),new THREE.Vector3(.27,-.34,.08)];
-function makeArmSegment(topRadius,bottomRadius){
- const mesh=new THREE.Mesh(new THREE.CylinderGeometry(topRadius,bottomRadius,1,14,1),armMat);
- camera.add(mesh);return mesh;
-}
-for(let i=0;i<2;i++){
- const c=renderer.xr.getControllerGrip(i);scene.add(c);controllers.push(c);
- upperArms.push(makeArmSegment(.12,.145));
- forearms.push(makeArmSegment(.085,.12));
- const elbow=new THREE.Mesh(new THREE.SphereGeometry(.115,12,10),armMat);
- camera.add(elbow);elbowJoints.push(elbow);
- const hand=new THREE.Group();camera.add(hand);
- const palm=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),handMat);
- palm.scale.set(.14,.09,.18);hand.add(palm);
- for(let f=0;f<4;f++){
-  const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.033,.10,4,8),handMat);
-  finger.rotation.x=Math.PI/2;finger.position.set((f-1.5)*.067,-.005,-.205);hand.add(finger);
- }
- const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.043,.095,4,8),handMat);
- thumb.position.set(i===0?.145:-.145,-.005,-.12);
- thumb.rotation.set(.2,0,i===0?-.85:.85);hand.add(thumb);
- handMeshes.push(hand);
-}
-const previous=[null,null];let velocity=new THREE.Vector3(),won=false,caught=false;
-const pad=document.querySelector('#touch'),stick=document.querySelector('#stick');let padX=0,padY=0,padPointer=null;
-function padMove(e){const r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const len=Math.hypot(dx,dy),max=39;if(len>max){dx=dx/len*max;dy=dy/len*max}padX=dx/max;padY=dy/max;stick.style.transform=`translate(${dx}px,${dy}px)`}
-pad.addEventListener('pointerdown',e=>{padPointer=e.pointerId;pad.setPointerCapture(e.pointerId);padMove(e)});
-pad.addEventListener('pointermove',e=>{if(e.pointerId===padPointer)padMove(e)});
-function padEnd(){padPointer=null;padX=padY=0;stick.style.transform='translate(0,0)'}
-pad.addEventListener('pointerup',padEnd);pad.addEventListener('pointercancel',padEnd);
-const clock=new THREE.Clock();
-// A synthesized heartbeat that speeds up and grows louder as the monster approaches.
-// Audio starts after the player presses ENTER VR, satisfying browser audio permissions.
-let heartbeatContext=null,heartbeatMaster=null,nextHeartbeat=0;
-function startHeartbeat(){
- const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
- if(!heartbeatContext){
-  heartbeatContext=new AC();heartbeatMaster=heartbeatContext.createGain();
-  heartbeatMaster.gain.value=1;heartbeatMaster.connect(heartbeatContext.destination);
- }
- heartbeatContext.resume();
- nextHeartbeat=heartbeatContext.currentTime+.2;
-}
-function playHeartbeatPulse(when,volume,frequency){
- if(!heartbeatContext||!heartbeatMaster)return;
- const osc=heartbeatContext.createOscillator(),gain=heartbeatContext.createGain(),filter=heartbeatContext.createBiquadFilter();
- osc.type='sine';osc.frequency.setValueAtTime(frequency,when);
- filter.type='lowpass';filter.frequency.value=115;
- gain.gain.setValueAtTime(.0001,when);
- gain.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),when+.025);
- gain.gain.exponentialRampToValueAtTime(.0001,when+.19);
- osc.connect(filter);filter.connect(gain);gain.connect(heartbeatMaster);
- osc.start(when);osc.stop(when+.21);
-}
-function updateHeartbeat(distance){
- if(!heartbeatContext||heartbeatContext.state!=='running')return;
- const now=heartbeatContext.currentTime,near=Math.max(0,Math.min(1,(16-distance)/15));
- if(now>=nextHeartbeat){
-  const loud=.025+.19*near*near;
-  playHeartbeatPulse(now,loud,58+near*9);
-  playHeartbeatPulse(now+.16,loud*.68,48+near*8);
-  nextHeartbeat=now+(1.18-.58*near);
- }
-}
 
-function movePlayer(dx,dz){const nx=rig.position.x+dx,nz=rig.position.z+dz;if(!blocked(nx,rig.position.z))rig.position.x=nx;if(!blocked(rig.position.x,nz))rig.position.z=nz}
-function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPresenting;
- if(!won&&!caught){
-  if(xr){
-   const head=new THREE.Vector3(),right=new THREE.Vector3(),forward=new THREE.Vector3();
-   camera.getWorldPosition(head);camera.getWorldDirection(forward);right.crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
-   let pushX=0,pushZ=0;
-   for(let i=0;i<2;i++){
-    const p=new THREE.Vector3();controllers[i].getWorldPosition(p);
-    camera.updateMatrixWorld(true);
-    const handLocal=camera.worldToLocal(p.clone());
-    const shoulder=shoulderLocal[i];
-    // Clamp the visual wrist to a natural reach so the arms cannot stretch across the room.
-    const wrist=handLocal.clone();
-    const reach=wrist.clone().sub(shoulder),maxReach=.88;
-    if(reach.length()>maxReach)wrist.copy(shoulder).add(reach.normalize().multiplyScalar(maxReach));
-    // Elbows bow slightly outward, keeping both arms rooted at the sides of the torso.
-    const elbow=shoulder.clone().lerp(wrist,.52);
-    elbow.x+=(i===0?-.13:.13);elbow.y-=.035;
-    function fitSegment(mesh,a,b){
-     const v=b.clone().sub(a),len=Math.max(.08,v.length());
-     mesh.position.copy(a).add(b).multiplyScalar(.5);
-     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());
-     mesh.scale.set(1,len,1);
-    }
-    fitSegment(upperArms[i],shoulder,elbow);
-    fitSegment(forearms[i],elbow,wrist);
-    elbowJoints[i].position.copy(elbow);
-    handMeshes[i].position.copy(wrist);
-    const controllerQ=new THREE.Quaternion();controllers[i].getWorldQuaternion(controllerQ);
-    const cameraQ=new THREE.Quaternion();camera.getWorldQuaternion(cameraQ);
-    handMeshes[i].quaternion.copy(cameraQ.invert().multiply(controllerQ));
-    if(previous[i]){
-     const d=p.clone().sub(previous[i]);
-     // A hand that presses against the floor or a nearby wall pushes the player the opposite way.
-     const touchingFloor=p.y<.28;
-     const touchingWall=blocked(p.x,p.z,.16);
-     if(touchingFloor||touchingWall){pushX-=d.x*1.9;pushZ-=d.z*1.9}
-    }
-    previous[i]=p.clone();
-   }
-   const blend=1-Math.exp(-12*dt);
-   velocity.x+=(pushX/dt-velocity.x)*blend;velocity.z+=(pushZ/dt-velocity.z)*blend;
-   const maxSpeed=4.8,spd=Math.hypot(velocity.x,velocity.z);
-   if(spd>maxSpeed){velocity.x*=maxSpeed/spd;velocity.z*=maxSpeed/spd}
-   velocity.multiplyScalar(Math.exp(-2.8*dt));
-   movePlayer(velocity.x*dt,velocity.z*dt);
-  } else{let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-padY,s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+padX;const n=Math.hypot(f,s)||1;f/=n;s/=n;const speed=(keys.shift?5.2:3.2);const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed*dt,dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed*dt;movePlayer(dx,dz);camera.rotation.set(pitch,yaw,0,'YXZ')}
-  const dx=rig.position.x-monster.position.x,dz=rig.position.z-monster.position.z,dist=Math.hypot(dx,dz);
-  updateHeartbeat(dist);
-  if(dist>1.5){const step=Math.min(1.05*dt,dist);const mx=monster.position.x+dx/dist*step,mz=monster.position.z+dz/dist*step;if(!blocked(mx,monster.position.z,.45))monster.position.x=mx;if(!blocked(monster.position.x,mz,.45))monster.position.z=mz;monster.rotation.y=Math.atan2(dx,dz)}
-  if(Math.hypot(rig.position.x-18,rig.position.z+18)<2.1){won=true;status.textContent='YOU ESCAPED! Refresh to play again.';status.style.color='#70ff9c'}
-  else if(dist<1.05){caught=true;status.textContent='IT FOUND YOU. Refresh to try again.';status.style.color='#ff7777'}
- }
- if(!xr)status.textContent=won?'YOU ESCAPED! Refresh to play again.':caught?'IT FOUND YOU. Refresh to try again.':'Find the glowing green EXIT. Keep moving…';
- renderer.render(scene,camera)
+const status=document.querySelector('#status');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x262112);
+scene.fog=new THREE.FogExp2(0x262112,.035);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,90);
+camera.position.set(0,1.62,0);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffedbd,0x40351c,1.25));
+const ambient=new THREE.AmbientLight(0xffffff,.18);scene.add(ambient);
+const floorMat=new THREE.MeshStandardMaterial({color:0x827244,roughness:1});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(44,44),floorMat);
+floor.rotation.x=-Math.PI/2;floor.position.y=0;scene.add(floor);
+const ceil=new THREE.Mesh(new THREE.PlaneGeometry(44,44),new THREE.MeshBasicMaterial({color:0xaaa17c,side:THREE.DoubleSide}));
+ceil.rotation.x=Math.PI/2;ceil.position.y=3.5;scene.add(ceil);
+
+const wallMat=new THREE.MeshStandardMaterial({color:0xc4ad61,roughness:1});
+const trimMat=new THREE.MeshStandardMaterial({color:0x4b3a1d,roughness:1});
+const colliders=[];
+function wall(x,z,w,d){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,3.5,d),wallMat);
+ m.position.set(x,1.75,z);scene.add(m);
+ const t=new THREE.Mesh(new THREE.BoxGeometry(w+.02,.15,d+.02),trimMat);
+ t.position.set(x,.075,z);scene.add(t);
+ colliders.push({minX:x-w/2-.22,maxX:x+w/2+.22,minZ:z-d/2-.22,maxZ:z+d/2+.22});
 }
-renderer.setAnimationLoop(animate);
-document.querySelector('#vr').addEventListener('click',async()=>{try{startHeartbeat();if(!window.isSecureContext)throw Error('Open the game using its https:// GitHub Pages address.');if(!navigator.xr)throw Error('WebXR is not available here. Open this page in Meta Quest Browser.');if(!await navigator.xr.isSessionSupported('immersive-vr'))throw Error('This device/browser cannot start VR. Try Meta Quest Browser.');renderer.xr.setReferenceSpaceType('local-floor');const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});await renderer.xr.setSession(session);status.textContent='VR ready — push off the floor and walls. Listen: the heartbeat gets louder near the monster.'}catch(e){status.textContent=e.message}});
+for(let i=-20;i<=20;i+=10){
+ const light=new THREE.PointLight(0xffe8a3,32,13,2);
+ light.position.set(i,3.1,(i%20===0)?-10:10);scene.add(light);
+ const panel=new THREE.Mesh(new THREE.BoxGeometry(2,.07,1.2),new THREE.MeshBasicMaterial({color:0xfff6d8}));
+ panel.position.set(i,3.43,(i%20===0)?-10:10);scene.add(panel);
+}
+wall(0,-21,42,.6);wall(0,21,42,.6);wall(-21,0,.6,42);wall(21,0,.6,42);
+[
+ [-10,-13, .6,15],[-15,-4,10,.6],[-5,-5,.6,12],[5,-13,.6,14],
+ [11,-8,12,.6],[15,1,.6,13],[7,8,14,.6],[0,13,.6,9],
+ [-10,8,12,.6],[-16,14,.6,8],[-8,0,8,.6],[1,-1,10,.6],
+ [-13,-18,9,.6],[11,17,12,.6]
+].forEach(a=>wall(...a));
+
+const player={x:-17,z:17,yaw:0,speed:3.2};
+const rig=new THREE.Group();scene.add(rig);rig.add(camera);
+const keys=new Set();
+addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase()))e.preventDefault()});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(k);b.setPointerCapture(e.pointerId)});
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>keys.delete(k));
+});
+let dragging=false,lastX=0;
+const look=document.querySelector('#look');
+look.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;look.setPointerCapture(e.pointerId)});
+look.addEventListener('pointermove',e=>{if(dragging){player.yaw-=(e.clientX-lastX)*.006;lastX=e.clientX}});
+look.addEventListener('pointerup',()=>dragging=false);
+look.addEventListener('pointercancel',()=>dragging=false);
+
+// WebXR hand controllers and visible furry arms.
+const controllerRigs=[];
+const armMaterial=new THREE.MeshStandardMaterial({color:0x278fc0,roughness:.92});
+const palmMaterial=new THREE.MeshStandardMaterial({color:0x43b5df,roughness:.88});
+const armGeo=new THREE.CapsuleGeometry(.14,.58,5,8);
+const handGeo=new THREE.SphereGeometry(.19,12,10);
+for(let i=0;i<2;i++){
+ const controller=renderer.xr.getController(i);
+ scene.add(controller);
+ const shoulder=new THREE.Vector3(i===0?-.27:.27,1.28,-.12);
+ const arm=new THREE.Mesh(armGeo,armMaterial);
+ const hand=new THREE.Mesh(handGeo,palmMaterial);
+ rig.add(arm);rig.add(hand);
+ controllerRigs.push({controller,arm,hand,shoulder,prev:null,contact:false});
+}
+function updateArmVisuals(){
+ for(const item of controllerRigs){
+  if(!renderer.xr.isPresenting) {item.arm.visible=false;item.hand.visible=false;continue;}
+  const world=new THREE.Vector3();item.controller.getWorldPosition(world);
+  const local=rig.worldToLocal(world.clone());
+  item.arm.visible=true;item.hand.visible=true;
+  item.hand.position.copy(local);
+  const shoulder=item.shoulder;
+  const mid=shoulder.clone().add(local).multiplyScalar(.5);
+  const dir=local.clone().sub(shoulder);
+  item.arm.position.copy(mid);
+  item.arm.scale.set(1,Math.max(.25,dir.length()/.86),1);
+  item.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+ }
+}
+const vrButton=document.querySelector('#enterVR');
+async function checkVRSupport(){
+ if(!window.isSecureContext){
+  status.textContent='VR needs a secure HTTPS website. Open this game from an https:// link in Meta Quest Browser.';
+  vrButton.disabled=true;vrButton.textContent='VR needs HTTPS';return;
+ }
+ if(!navigator.xr){
+  status.textContent='WebXR is not available in this browser. Use Meta Quest Browser on your headset.';
+  vrButton.disabled=true;vrButton.textContent='VR unavailable';return;
+ }
+ try{
+  const supported=await navigator.xr.isSessionSupported('immersive-vr');
+  vrButton.disabled=!supported;
+  vrButton.textContent=supported?'Enter VR':'VR not supported here';
+  if(!supported)status.textContent='This browser cannot start immersive VR. Try Meta Quest Browser on the headset.';
+ }catch(err){
+  vrButton.disabled=true;vrButton.textContent='VR check failed';
+  status.textContent='Could not check VR support: '+err.message;
+ }
+}
+async function enterVR(){
+ // requestSession must run directly from this button click on WebXR browsers.
+ if(!window.isSecureContext){
+  status.textContent='VR blocked: this page is not on HTTPS. Host the file on an HTTPS site, then open that link in Quest Browser.';return;
+ }
+ if(!navigator.xr){
+  status.textContent='VR blocked: WebXR is missing. Open the HTTPS page in Meta Quest Browser.';return;
+ }
+ vrButton.disabled=true;vrButton.textContent='Starting VR…';
+ try{
+  const supported=await navigator.xr.isSessionSupported('immersive-vr');
+  if(!supported)throw new Error('immersive-vr is not supported by this browser/device');
+  renderer.xr.setReferenceSpaceType('local-floor');
+  const session=await navigator.xr.requestSession('immersive-vr',{
+   requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor']
+  });
+  session.addEventListener('end',()=>{
+   vrButton.disabled=false;vrButton.textContent='Enter VR';
+   status.textContent='Exited VR. Press Enter VR to go back in.';
+   for(const item of controllerRigs)item.prev=null;
+  });
+  await renderer.xr.setSession(session);
+  status.textContent='VR connected — push your hands against the floor to move!';
+  vrButton.textContent='In VR';
+ }catch(err){
+  vrButton.disabled=false;vrButton.textContent='Enter VR';
+  status.textContent='Could not start VR: '+(err.message||String(err))+
+   '. Make sure you opened the HTTPS page inside Meta Quest Browser.';
+ }
+}
+vrButton.addEventListener('click',enterVR);
+checkVRSupport();
+
+let mouseDown=false,mouseX=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){mouseDown=true;mouseX=e.clientX}});
+addEventListener('pointerup',()=>mouseDown=false);
+addEventListener('pointermove',e=>{if(mouseDown){player.yaw-=(e.clientX-mouseX)*.005;mouseX=e.clientX}});
+
+function blocked(x,z,r=.32){
+ for(const b of colliders)if(x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ)return true;
+ return false;
+}
+function moveActor(obj,x,z,r){
+ if(!blocked(x,obj.z,r))obj.x=x;
+ if(!blocked(obj.x,z,r))obj.z=z;
+}
+const monster=new THREE.Group();scene.add(monster);
+const dark=new THREE.MeshStandardMaterial({color:0x17140f,roughness:1});
+const hide=new THREE.MeshStandardMaterial({color:0x30251b,roughness:1});
+const eyeMat=new THREE.MeshBasicMaterial({color:0xff2820});
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.95,5,8),dark);body.position.y=1.05;monster.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.42,12,10),hide);head.position.set(0,1.9,-.03);monster.add(head);
+const mouth=new THREE.Mesh(new THREE.BoxGeometry(.4,.09,.05),new THREE.MeshBasicMaterial({color:0x050303}));mouth.position.set(0,1.78,-.39);monster.add(mouth);
+for(const x of[-.16,.16]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.065,8,6),eyeMat);eye.position.set(x,1.98,-.39);monster.add(eye)}
+for(const x of[-.34,.34]){
+ const limb=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.75,3,6),dark);limb.position.set(x,.8,-.03);limb.rotation.z=x*.7;monster.add(limb);
+}
+monster.position.set(12,0,-15);
+let monsterMode='wandering',target=null,alert=0,scareTimer=0,gameOver=false;
+const waypoints=[[-16,-15],[12,-15],[15,12],[-10,14],[0,-2]];
+let waypoint=0;
+function hasSight(){
+ const dx=player.x-monster.position.x,dz=player.z-monster.position.z;
+ const dist=Math.hypot(dx,dz);if(dist>11)return false;
+ const ray=new THREE.Raycaster(new THREE.Vector3(monster.position.x,1.5,monster.position.z),new THREE.Vector3(dx,0,dz).normalize(),0,dist);
+ return !ray.intersectObjects(scene.children.filter(o=>o.geometry&&o!==body&&o!==head),false).some(h=>h.object.material===wallMat);
+}
+function reset(){
+ player.x=-17;player.z=17;player.yaw=0;monster.position.set(12,0,-15);
+ waypoint=0;monsterMode='wandering';alert=0;gameOver=false;scareTimer=0;
+ status.textContent='You are alone. For now.';
+}
+document.querySelector('#restart').addEventListener('click',reset);
+const clock=new THREE.Clock();
+function frame(){
+ const dt=Math.min(clock.getDelta(),.04);
+ if(!gameOver){
+  let f=(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0);
+  let s=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
+  const mag=Math.hypot(f,s)||1;f/=mag;s/=mag;
+  const speed=keys.has('shift')?4.6:player.speed;
+  const dx=(-Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*speed*dt;
+  const dz=(-Math.cos(player.yaw)*f-Math.sin(player.yaw)*s)*speed*dt;
+  moveActor(player,player.x+dx,player.z+dz,.32);
+  
+// Gorilla-style push locomotion: when a tracked hand is low, moving it
+// backward pushes the player in the opposite horizontal direction.
+if(renderer.xr.isPresenting){
+ for(const item of controllerRigs){
+  const handWorld=new THREE.Vector3();item.controller.getWorldPosition(handWorld);
+  const handLocal=rig.worldToLocal(handWorld.clone());
+  const low=handLocal.y<.48;
+  if(low && item.prev){
+   const delta=handWorld.clone().sub(item.prev);
+   const push=new THREE.Vector3(-delta.x,0,-delta.z);
+   const strength=Math.min(1.8,push.length()*2.4);
+   if(push.lengthSq()>.000015){
+    push.normalize().multiplyScalar(strength*dt*7.5);
+    const oldX=player.x,oldZ=player.z;
+    moveActor(player,player.x+push.x,player.z+push.z,.32);
+    rig.position.x+=player.x-oldX;rig.position.z+=player.z-oldZ;
+   }
+  }
+  item.prev=handWorld.clone();
+  item.contact=low;
+ }
+}else{
+ for(const item of controllerRigs)item.prev=null;
+}
+updateArmVisuals();
+const seen=hasSight();
+  if(seen){monsterMode='chasing';alert=Math.min(1,alert+dt*.4)}
+  else if(monsterMode==='chasing'){alert-=dt*.08;if(alert<=0)monsterMode='searching'}
+  const mx=monster.position.x,mz=monster.position.z;
+  let tx,tz,ms;
+  if(monsterMode==='chasing'){tx=player.x;tz=player.z;ms=1.45}
+  else if(monsterMode==='searching'){tx=player.x;tz=player.z;ms=.65;if(Math.hypot(tx-mx,tz-mz)<2)monsterMode='wandering'}
+  else{[tx,tz]=waypoints[waypoint];ms=.72;if(Math.hypot(tx-mx,tz-mz)<.8)waypoint=(waypoint+1)%waypoints.length}
+  const a=Math.atan2(tx-mx,tz-mz);
+  monster.rotation.y=a;
+  const nx=mx+Math.sin(a)*ms*dt,nz=mz+Math.cos(a)*ms*dt;
+  if(!blocked(nx,nz,.42)){monster.position.x=nx;monster.position.z=nz}
+  else if(monsterMode!=='chasing')waypoint=(waypoint+1)%waypoints.length;
+  const distance=Math.hypot(player.x-mx,player.z-mz);
+  if(distance<1.05){gameOver=true;status.textContent='CAUGHT! Press Restart to try again.'}
+  else status.textContent=monsterMode==='chasing'?'⚠ IT SEES YOU — RUN!':monsterMode==='searching'?'Something is looking for you…':'You hear distant footsteps…';
+  camera.position.set(0,1.62,0);
+  if(!renderer.xr.isPresenting)camera.rotation.set(0,player.yaw,0);
+  if(!renderer.xr.isPresenting)rig.position.set(player.x,0,player.z);
+  else { rig.position.x=player.x; rig.position.z=player.z; }
+ }else{
+  scareTimer+=dt;
+  camera.lookAt(monster.position.x,1.5,monster.position.z);
+ }
+ renderer.render(scene,camera);
+}
+reset();renderer.setAnimationLoop(frame);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-status.textContent='Ready! Find the glowing green EXIT.';
+status.textContent='Ready. Find a way through the maze.';
 </script>
-</body></html>
+</body>
+</html>
