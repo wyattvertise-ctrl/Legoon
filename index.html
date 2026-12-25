@@ -18,7 +18,7 @@ canvas{display:block}
 <body>
 <div id="panel"><b>LEGOON — THE BACKROOMS</b>
 <p>Find the green EXIT. Avoid the thing in the halls.</p>
-<p id="hint">PC: WASD / arrows to move · drag to look · Shift to run. Phone: use the pad. Quest: Enter VR. Swing your arms and push against the floor or walls to move.</p>
+<p id="hint">PC: WASD / arrows to move · drag to look · Shift to run. Phone: use the pad. Quest: Enter VR. Push off the floor and walls with your long arms to move. Heartbeat gets louder near the monster.</p>
 <button id="vr">ENTER VR</button>
 <div id="status">Loading maze…</div></div>
 <div id="touch"><div id="stick"></div></div>
@@ -57,21 +57,31 @@ const monster=new THREE.Group();scene.add(monster);monster.position.set(17,0,-16
 const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,1.05,4,8),new THREE.MeshStandardMaterial({color:0x171512,roughness:1}));body.position.y=1;monster.add(body);
 const eyeMat=new THREE.MeshBasicMaterial({color:0xff2424});
 for(const x of [-.19,.19]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.07,8,8),eyeMat);eye.position.set(x,1.35,-.43);monster.add(eye)}
-// Arms are parented to the XR camera so they stay visible in the player's view.
-const controllers=[], armMeshes=[], handMeshes=[];
-const armMat=new THREE.MeshStandardMaterial({color:0x3189b8,roughness:.88});
-const handMat=new THREE.MeshStandardMaterial({color:0x58bce5,roughness:.85});
-const shoulderLocal=[new THREE.Vector3(-.22,-.28,-.32),new THREE.Vector3(.22,-.28,-.32)];
+// Stylized long cartoon ape arms with tapered upper arms, forearms and mitten-like hands.
+const controllers=[], upperArms=[], forearms=[], handMeshes=[];
+const armMat=new THREE.MeshStandardMaterial({color:0x278bbd,roughness:.9});
+const handMat=new THREE.MeshStandardMaterial({color:0x42a9d6,roughness:.88});
+const shoulderLocal=[new THREE.Vector3(-.24,-.28,-.18),new THREE.Vector3(.24,-.28,-.18)];
+const elbowLocal=[new THREE.Vector3(-.32,-.48,-.38),new THREE.Vector3(.32,-.48,-.38)];
+function makeArmSegment(topRadius,bottomRadius){
+ const mesh=new THREE.Mesh(new THREE.CylinderGeometry(topRadius,bottomRadius,1,14,1),armMat);
+ camera.add(mesh);return mesh;
+}
 for(let i=0;i<2;i++){
  const c=renderer.xr.getController(i);scene.add(c);controllers.push(c);
- const arm=new THREE.Mesh(new THREE.CylinderGeometry(.105,.14,1,10),armMat);
- camera.add(arm);armMeshes.push(arm);
+ upperArms.push(makeArmSegment(.085,.14));
+ forearms.push(makeArmSegment(.055,.09));
  const hand=new THREE.Group();camera.add(hand);
- const palm=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),handMat);palm.scale.set(.9,.72,1.12);hand.add(palm);
+ const palm=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),handMat);
+ palm.scale.set(.135,.085,.18);hand.add(palm);
+ // Four short rounded fingers and a thumb make the end of each arm read as a hand.
  for(let f=0;f<4;f++){
-  const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.032,.12,3,6),handMat);
-  finger.position.set((f-1.5)*.065,-.045,-.13);finger.rotation.x=Math.PI/2.7;hand.add(finger);
+  const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.033,.10,4,8),handMat);
+  finger.rotation.x=Math.PI/2;finger.position.set((f-1.5)*.067,-.005,-.205);hand.add(finger);
  }
+ const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.043,.095,4,8),handMat);
+ thumb.position.set(i===0?.145:-.145,-.005,-.12);
+ thumb.rotation.set(.2,0,i===0?-.85:.85);hand.add(thumb);
  handMeshes.push(hand);
 }
 const previous=[null,null];let velocity=new THREE.Vector3(),won=false,caught=false;
@@ -82,6 +92,40 @@ pad.addEventListener('pointermove',e=>{if(e.pointerId===padPointer)padMove(e)});
 function padEnd(){padPointer=null;padX=padY=0;stick.style.transform='translate(0,0)'}
 pad.addEventListener('pointerup',padEnd);pad.addEventListener('pointercancel',padEnd);
 const clock=new THREE.Clock();
+// A synthesized heartbeat that speeds up and grows louder as the monster approaches.
+// Audio starts after the player presses ENTER VR, satisfying browser audio permissions.
+let heartbeatContext=null,heartbeatMaster=null,nextHeartbeat=0;
+function startHeartbeat(){
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+ if(!heartbeatContext){
+  heartbeatContext=new AC();heartbeatMaster=heartbeatContext.createGain();
+  heartbeatMaster.gain.value=1;heartbeatMaster.connect(heartbeatContext.destination);
+ }
+ heartbeatContext.resume();
+ nextHeartbeat=heartbeatContext.currentTime+.2;
+}
+function playHeartbeatPulse(when,volume,frequency){
+ if(!heartbeatContext||!heartbeatMaster)return;
+ const osc=heartbeatContext.createOscillator(),gain=heartbeatContext.createGain(),filter=heartbeatContext.createBiquadFilter();
+ osc.type='sine';osc.frequency.setValueAtTime(frequency,when);
+ filter.type='lowpass';filter.frequency.value=115;
+ gain.gain.setValueAtTime(.0001,when);
+ gain.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),when+.025);
+ gain.gain.exponentialRampToValueAtTime(.0001,when+.19);
+ osc.connect(filter);filter.connect(gain);gain.connect(heartbeatMaster);
+ osc.start(when);osc.stop(when+.21);
+}
+function updateHeartbeat(distance){
+ if(!heartbeatContext||heartbeatContext.state!=='running')return;
+ const now=heartbeatContext.currentTime,near=Math.max(0,Math.min(1,(16-distance)/15));
+ if(now>=nextHeartbeat){
+  const loud=.025+.19*near*near;
+  playHeartbeatPulse(now,loud,58+near*9);
+  playHeartbeatPulse(now+.16,loud*.68,48+near*8);
+  nextHeartbeat=now+(1.18-.58*near);
+ }
+}
+
 function movePlayer(dx,dz){const nx=rig.position.x+dx,nz=rig.position.z+dz;if(!blocked(nx,rig.position.z))rig.position.x=nx;if(!blocked(rig.position.x,nz))rig.position.z=nz}
 function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPresenting;
  if(!won&&!caught){
@@ -93,12 +137,19 @@ function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPres
     const p=new THREE.Vector3();controllers[i].getWorldPosition(p);
     camera.updateMatrixWorld(true);
     const handLocal=camera.worldToLocal(p.clone());
-    const shoulder=shoulderLocal[i];
-    const armVec=handLocal.clone().sub(shoulder),armLen=Math.max(.18,armVec.length());
-    armMeshes[i].position.copy(shoulder).add(handLocal).multiplyScalar(.5);
-    armMeshes[i].quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),armVec.clone().normalize());
-    armMeshes[i].scale.set(1,armLen,1);
+    const shoulder=shoulderLocal[i],elbow=elbowLocal[i];
+    function fitSegment(mesh,a,b){
+     const v=b.clone().sub(a),len=Math.max(.08,v.length());
+     mesh.position.copy(a).add(b).multiplyScalar(.5);
+     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());
+     mesh.scale.set(1,len,1);
+    }
+    fitSegment(upperArms[i],shoulder,elbow);
+    fitSegment(forearms[i],elbow,handLocal);
     handMeshes[i].position.copy(handLocal);
+    const controllerQ=new THREE.Quaternion();controllers[i].getWorldQuaternion(controllerQ);
+    const cameraQ=new THREE.Quaternion();camera.getWorldQuaternion(cameraQ);
+    handMeshes[i].quaternion.copy(cameraQ.invert().multiply(controllerQ));
     if(previous[i]){
      const d=p.clone().sub(previous[i]);
      // A hand that presses against the floor or a nearby wall pushes the player the opposite way.
@@ -116,6 +167,7 @@ function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPres
    movePlayer(velocity.x*dt,velocity.z*dt);
   } else{let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-padY,s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+padX;const n=Math.hypot(f,s)||1;f/=n;s/=n;const speed=(keys.shift?5.2:3.2);const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed*dt,dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed*dt;movePlayer(dx,dz);camera.rotation.set(pitch,yaw,0,'YXZ')}
   const dx=rig.position.x-monster.position.x,dz=rig.position.z-monster.position.z,dist=Math.hypot(dx,dz);
+  updateHeartbeat(dist);
   if(dist>1.5){const step=Math.min(1.05*dt,dist);const mx=monster.position.x+dx/dist*step,mz=monster.position.z+dz/dist*step;if(!blocked(mx,monster.position.z,.45))monster.position.x=mx;if(!blocked(monster.position.x,mz,.45))monster.position.z=mz;monster.rotation.y=Math.atan2(dx,dz)}
   if(Math.hypot(rig.position.x-18,rig.position.z+18)<2.1){won=true;status.textContent='YOU ESCAPED! Refresh to play again.';status.style.color='#70ff9c'}
   else if(dist<1.05){caught=true;status.textContent='IT FOUND YOU. Refresh to try again.';status.style.color='#ff7777'}
@@ -124,7 +176,7 @@ function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPres
  renderer.render(scene,camera)
 }
 renderer.setAnimationLoop(animate);
-document.querySelector('#vr').addEventListener('click',async()=>{try{if(!window.isSecureContext)throw Error('Open the game using its https:// GitHub Pages address.');if(!navigator.xr)throw Error('WebXR is not available here. Open this page in Meta Quest Browser.');if(!await navigator.xr.isSessionSupported('immersive-vr'))throw Error('This device/browser cannot start VR. Try Meta Quest Browser.');renderer.xr.setReferenceSpaceType('local-floor');const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});await renderer.xr.setSession(session);status.textContent='VR ready — swing your arms and push against the floor or walls to move.'}catch(e){status.textContent=e.message}});
+document.querySelector('#vr').addEventListener('click',async()=>{try{startHeartbeat();if(!window.isSecureContext)throw Error('Open the game using its https:// GitHub Pages address.');if(!navigator.xr)throw Error('WebXR is not available here. Open this page in Meta Quest Browser.');if(!await navigator.xr.isSessionSupported('immersive-vr'))throw Error('This device/browser cannot start VR. Try Meta Quest Browser.');renderer.xr.setReferenceSpaceType('local-floor');const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});await renderer.xr.setSession(session);status.textContent='VR ready — push off the floor and walls. Listen: the heartbeat gets louder near the monster.'}catch(e){status.textContent=e.message}});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 status.textContent='Ready! Find the glowing green EXIT.';
 </script>
