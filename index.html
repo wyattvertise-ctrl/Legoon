@@ -57,17 +57,21 @@ const monster=new THREE.Group();scene.add(monster);monster.position.set(17,0,-16
 const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,1.05,4,8),new THREE.MeshStandardMaterial({color:0x171512,roughness:1}));body.position.y=1;monster.add(body);
 const eyeMat=new THREE.MeshBasicMaterial({color:0xff2424});
 for(const x of [-.19,.19]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.07,8,8),eyeMat);eye.position.set(x,1.35,-.43);monster.add(eye)}
-// Visible first-person arms and hands, positioned between the shoulders and VR controllers.
-const controllers=[], armMeshes=[], shoulderMeshes=[], handMeshes=[];
-const armMat=new THREE.MeshStandardMaterial({color:0x3d91b9,roughness:.92});
-const handMat=new THREE.MeshStandardMaterial({color:0x56b4d9,roughness:.9});
+// Arms are parented to the XR camera so they stay visible in the player's view.
+const controllers=[], armMeshes=[], handMeshes=[];
+const armMat=new THREE.MeshStandardMaterial({color:0x3189b8,roughness:.88});
+const handMat=new THREE.MeshStandardMaterial({color:0x58bce5,roughness:.85});
+const shoulderLocal=[new THREE.Vector3(-.22,-.28,-.32),new THREE.Vector3(.22,-.28,-.32)];
 for(let i=0;i<2;i++){
  const c=renderer.xr.getController(i);scene.add(c);controllers.push(c);
- const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.55,5,10),armMat);scene.add(arm);armMeshes.push(arm);
- const shoulder=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),armMat);scene.add(shoulder);shoulderMeshes.push(shoulder);
- const hand=new THREE.Group();scene.add(hand);
- const palm=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),handMat);palm.scale.set(.85,.7,1.15);hand.add(palm);
- for(let f=0;f<4;f++){const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.035,.13,3,6),handMat);finger.position.set((f-1.5)*.065,-.045,-.13);finger.rotation.x=Math.PI/2.7;hand.add(finger)}
+ const arm=new THREE.Mesh(new THREE.CylinderGeometry(.105,.14,1,10),armMat);
+ camera.add(arm);armMeshes.push(arm);
+ const hand=new THREE.Group();camera.add(hand);
+ const palm=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),handMat);palm.scale.set(.9,.72,1.12);hand.add(palm);
+ for(let f=0;f<4;f++){
+  const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.032,.12,3,6),handMat);
+  finger.position.set((f-1.5)*.065,-.045,-.13);finger.rotation.x=Math.PI/2.7;hand.add(finger);
+ }
  handMeshes.push(hand);
 }
 const previous=[null,null];let velocity=new THREE.Vector3(),won=false,caught=false;
@@ -87,13 +91,14 @@ function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPres
    let pushX=0,pushZ=0;
    for(let i=0;i<2;i++){
     const p=new THREE.Vector3();controllers[i].getWorldPosition(p);
-    const shoulder=head.clone().addScaledVector(right,i===0?-.22:.22).add(new THREE.Vector3(0,-.25,0)).addScaledVector(forward,.08);
-    shoulderMeshes[i].position.copy(shoulder);
-    const armVec=p.clone().sub(shoulder),armLen=Math.max(.25,armVec.length());
-    armMeshes[i].position.copy(shoulder).addScaledVector(armVec,.5);
+    camera.updateMatrixWorld(true);
+    const handLocal=camera.worldToLocal(p.clone());
+    const shoulder=shoulderLocal[i];
+    const armVec=handLocal.clone().sub(shoulder),armLen=Math.max(.18,armVec.length());
+    armMeshes[i].position.copy(shoulder).add(handLocal).multiplyScalar(.5);
     armMeshes[i].quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),armVec.clone().normalize());
-    armMeshes[i].scale.set(1,Math.max(.5,armLen/.76),1);
-    handMeshes[i].position.copy(p);
+    armMeshes[i].scale.set(1,armLen,1);
+    handMeshes[i].position.copy(handLocal);
     if(previous[i]){
      const d=p.clone().sub(previous[i]);
      // A hand that presses against the floor or a nearby wall pushes the player the opposite way.
