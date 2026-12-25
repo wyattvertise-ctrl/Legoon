@@ -68,7 +68,7 @@ function makeArmSegment(topRadius,bottomRadius){
  camera.add(mesh);return mesh;
 }
 for(let i=0;i<2;i++){
- const c=renderer.xr.getController(i);scene.add(c);controllers.push(c);
+ const c=renderer.xr.getControllerGrip(i);scene.add(c);controllers.push(c);
  upperArms.push(makeArmSegment(.085,.14));
  forearms.push(makeArmSegment(.055,.09));
  const hand=new THREE.Group();camera.add(hand);
@@ -137,7 +137,11 @@ function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPres
     const p=new THREE.Vector3();controllers[i].getWorldPosition(p);
     camera.updateMatrixWorld(true);
     const handLocal=camera.worldToLocal(p.clone());
-    const shoulder=shoulderLocal[i],elbow=elbowLocal[i];
+    const shoulder=shoulderLocal[i];
+    // Let the elbow bend naturally between shoulder and tracked controller grip.
+    const elbow=shoulder.clone().lerp(handLocal,.53);
+    elbow.x+=(i===0?-.10:.10);
+    elbow.y-=.035;
     function fitSegment(mesh,a,b){
      const v=b.clone().sub(a),len=Math.max(.08,v.length());
      mesh.position.copy(a).add(b).multiplyScalar(.5);
