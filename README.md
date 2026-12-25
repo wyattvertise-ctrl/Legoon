@@ -1,2 +1,3 @@
 # Legoon
-Legoon VR game beta test
+
+This is a beta test of Legoon, a VR game.
