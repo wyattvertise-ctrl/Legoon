@@ -57,24 +57,32 @@ const monster=new THREE.Group();scene.add(monster);monster.position.set(17,0,-16
 const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,1.05,4,8),new THREE.MeshStandardMaterial({color:0x171512,roughness:1}));body.position.y=1;monster.add(body);
 const eyeMat=new THREE.MeshBasicMaterial({color:0xff2424});
 for(const x of [-.19,.19]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.07,8,8),eyeMat);eye.position.set(x,1.35,-.43);monster.add(eye)}
-// Stylized long cartoon ape arms with tapered upper arms, forearms and mitten-like hands.
-const controllers=[], upperArms=[], forearms=[], handMeshes=[];
+// Simple ape avatar: visible torso, back-of-head silhouette, and arms rooted at the shoulders.
+const controllers=[], upperArms=[], forearms=[], handMeshes=[], elbowJoints=[];
+const bodyMat=new THREE.MeshStandardMaterial({color:0x247fae,roughness:.92});
 const armMat=new THREE.MeshStandardMaterial({color:0x278bbd,roughness:.9});
 const handMat=new THREE.MeshStandardMaterial({color:0x42a9d6,roughness:.88});
-const shoulderLocal=[new THREE.Vector3(-.24,-.28,-.18),new THREE.Vector3(.24,-.28,-.18)];
-const elbowLocal=[new THREE.Vector3(-.32,-.48,-.38),new THREE.Vector3(.32,-.48,-.38)];
+const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.48,6,12),bodyMat);
+torso.scale.set(1,.95,.72);torso.position.set(0,-.59,.13);camera.add(torso);
+const neck=new THREE.Mesh(new THREE.CylinderGeometry(.105,.13,.18,12),bodyMat);
+neck.position.set(0,-.27,.13);camera.add(neck);
+// Keep the head behind the view so it never blocks the player's vision.
+const avatarHead=new THREE.Mesh(new THREE.SphereGeometry(.23,16,12),bodyMat);
+avatarHead.scale.set(1,1.05,.82);avatarHead.position.set(0,-.015,.24);camera.add(avatarHead);
+const shoulderLocal=[new THREE.Vector3(-.27,-.34,.08),new THREE.Vector3(.27,-.34,.08)];
 function makeArmSegment(topRadius,bottomRadius){
  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(topRadius,bottomRadius,1,14,1),armMat);
  camera.add(mesh);return mesh;
 }
 for(let i=0;i<2;i++){
  const c=renderer.xr.getControllerGrip(i);scene.add(c);controllers.push(c);
- upperArms.push(makeArmSegment(.085,.14));
- forearms.push(makeArmSegment(.055,.09));
+ upperArms.push(makeArmSegment(.12,.145));
+ forearms.push(makeArmSegment(.085,.12));
+ const elbow=new THREE.Mesh(new THREE.SphereGeometry(.115,12,10),armMat);
+ camera.add(elbow);elbowJoints.push(elbow);
  const hand=new THREE.Group();camera.add(hand);
  const palm=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),handMat);
- palm.scale.set(.135,.085,.18);hand.add(palm);
- // Four short rounded fingers and a thumb make the end of each arm read as a hand.
+ palm.scale.set(.14,.09,.18);hand.add(palm);
  for(let f=0;f<4;f++){
   const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.033,.10,4,8),handMat);
   finger.rotation.x=Math.PI/2;finger.position.set((f-1.5)*.067,-.005,-.205);hand.add(finger);
@@ -138,10 +146,13 @@ function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPres
     camera.updateMatrixWorld(true);
     const handLocal=camera.worldToLocal(p.clone());
     const shoulder=shoulderLocal[i];
-    // Let the elbow bend naturally between shoulder and tracked controller grip.
-    const elbow=shoulder.clone().lerp(handLocal,.53);
-    elbow.x+=(i===0?-.10:.10);
-    elbow.y-=.035;
+    // Clamp the visual wrist to a natural reach so the arms cannot stretch across the room.
+    const wrist=handLocal.clone();
+    const reach=wrist.clone().sub(shoulder),maxReach=.88;
+    if(reach.length()>maxReach)wrist.copy(shoulder).add(reach.normalize().multiplyScalar(maxReach));
+    // Elbows bow slightly outward, keeping both arms rooted at the sides of the torso.
+    const elbow=shoulder.clone().lerp(wrist,.52);
+    elbow.x+=(i===0?-.13:.13);elbow.y-=.035;
     function fitSegment(mesh,a,b){
      const v=b.clone().sub(a),len=Math.max(.08,v.length());
      mesh.position.copy(a).add(b).multiplyScalar(.5);
@@ -149,8 +160,9 @@ function animate(){const dt=Math.min(clock.getDelta(),.04),xr=renderer.xr.isPres
      mesh.scale.set(1,len,1);
     }
     fitSegment(upperArms[i],shoulder,elbow);
-    fitSegment(forearms[i],elbow,handLocal);
-    handMeshes[i].position.copy(handLocal);
+    fitSegment(forearms[i],elbow,wrist);
+    elbowJoints[i].position.copy(elbow);
+    handMeshes[i].position.copy(wrist);
     const controllerQ=new THREE.Quaternion();controllers[i].getWorldQuaternion(controllerQ);
     const cameraQ=new THREE.Quaternion();camera.getWorldQuaternion(cameraQ);
     handMeshes[i].quaternion.copy(cameraQ.invert().multiply(controllerQ));
