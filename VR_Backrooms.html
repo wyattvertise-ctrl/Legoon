@@ -10,11 +10,11 @@ canvas{display:block;touch-action:none}
 #hud{position:fixed;left:12px;top:10px;max-width:min(440px,calc(100vw - 24px));padding:10px 12px;color:#fff4cf;background:#17140dbb;border:1px solid #77683a;border-radius:10px;text-shadow:0 1px 2px #000}
 #hud p{margin:6px 0 10px;line-height:1.35}
 button{font:600 14px system-ui;padding:9px 13px;border:1px solid #8c7840;border-radius:8px;background:#332a16;color:#fff4cf}
-#pad{position:fixed;right:12px;bottom:14px;display:flex;gap:8px;align-items:end}
+#pad{z-index:2;position:fixed;right:12px;bottom:14px;display:flex;gap:8px;align-items:end}
 #stick{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:5px}
 #stick button{padding:0;font-size:19px;touch-action:none;user-select:none}
 #stick .up{grid-column:2;grid-row:1}#stick .left{grid-column:1;grid-row:2}#stick .down{grid-column:2;grid-row:2}#stick .right{grid-column:3;grid-row:2}
-#look{position:fixed;left:0;right:0;bottom:0;height:38%;touch-action:none}
+#look{z-index:1;position:fixed;left:0;right:0;bottom:0;height:38%;touch-action:none}
 #hint{opacity:.9;font-size:12px} #enterVR{background:#5a301b;border-color:#d49a54} #vrNote{font-size:12px;color:#ffe6a8;margin-top:5px}
 @media(min-width:800px){#pad{display:none}#look{display:none}}
 </style>
@@ -163,7 +163,7 @@ async function enterVR(){
   if(!supported)throw new Error('immersive-vr is not supported by this browser/device');
   renderer.xr.setReferenceSpaceType('local-floor');
   const session=await navigator.xr.requestSession('immersive-vr',{
-   optionalFeatures:['local-floor','bounded-floor']
+   requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor']
   });
   session.addEventListener('end',()=>{
    vrButton.disabled=false;vrButton.textContent='Enter VR';
